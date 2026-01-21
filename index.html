@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <title>PokéManager Pro - Search & Filter</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Outfit', sans-serif; background-color: #0f172a; color: #f1f5f9; }
+        .glass { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 100; align-items: center; justify-content: center; }
+        .modal.active { display: flex; }
+        select option { background: #1e293b; }
+    </style>
+</head>
+<body class="p-6 md:p-12">
+
+    <div class="container mx-auto">
+        <header class="flex flex-col md:flex-row justify-between items-center mb-8 gap-4">
+            <h1 class="text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400 uppercase">Poké Lab</h1>
+            <button onclick="openModal('add')" class="bg-blue-600 hover:bg-blue-500 px-6 py-3 rounded-xl font-bold transition-all shadow-lg shadow-blue-900/40 w-full md:w-auto">
+                <i class="fas fa-plus mr-2"></i> REGISTER NEW
+            </button>
+        </header>
+
+        <section class="glass p-6 rounded-3xl mb-10 flex flex-col lg:flex-row gap-4 shadow-xl">
+            <div class="flex-1 relative">
+                <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"></i>
+                <input type="text" id="searchInput" placeholder="Search by name..."
+                       class="w-full bg-slate-800/50 border border-slate-700 rounded-2xl py-3 pl-12 pr-4 focus:border-blue-500 outline-none transition-all">
+            </div>
+            <div class="flex flex-wrap md:flex-nowrap gap-4">
+                <select id="filterType" class="bg-slate-800/50 border border-slate-700 rounded-2xl px-4 py-3 outline-none focus:border-blue-500">
+                    <option value="">All Types</option>
+                </select>
+                <select id="sortBy" class="bg-slate-800/50 border border-slate-700 rounded-2xl px-4 py-3 outline-none focus:border-blue-500">
+                    <option value="id">Sort by ID</option>
+                    <option value="name">Sort by Name</option>
+                    <option value="hp">Sort by HP</option>
+                    <option value="attack">Sort by Attack</option>
+                </select>
+                <button onclick="fetchData()" class="bg-slate-700 hover:bg-slate-600 px-6 py-3 rounded-2xl font-bold transition-all">
+                    APPLY
+                </button>
+            </div>
+        </section>
+
+        <div id="pokemon-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8"></div>
+    </div>
+
+    <div id="pokemonModal" class="modal">
+        <div class="glass w-full max-w-2xl p-8 rounded-[2.5rem] shadow-2xl overflow-y-auto max-h-[90vh]">
+            <h2 id="modalTitle" class="text-2xl font-bold mb-6 text-blue-400">Manage Pokemon</h2>
+            <form id="pokemonForm" class="space-y-4">
+                <input type="hidden" id="editId">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="md:col-span-2">
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Name</label>
+                        <input type="text" id="name" required class="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Type 1</label>
+                        <select id="pokemon_type_input" required class="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 outline-none"></select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Type 2</label>
+                        <select id="secondary_type_input" class="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 outline-none">
+                            <option value="">None</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-4 gap-2">
+                    <div><label class="block text-[8px] text-slate-500 mb-1 uppercase">HP</label><input type="number" id="hp" required class="w-full bg-slate-800 rounded-lg p-2 text-center"></div>
+                    <div><label class="block text-[8px] text-slate-500 mb-1 uppercase">ATK</label><input type="number" id="attack" required class="w-full bg-slate-800 rounded-lg p-2 text-center"></div>
+                    <div><label class="block text-[8px] text-slate-500 mb-1 uppercase">DEF</label><input type="number" id="defense" required class="w-full bg-slate-800 rounded-lg p-2 text-center"></div>
+                    <div><label class="block text-[8px] text-slate-500 mb-1 uppercase">SPD</label><input type="number" id="speed" required class="w-full bg-slate-800 rounded-lg p-2 text-center"></div>
+                </div>
+                <div class="flex gap-4 pt-6">
+                    <button type="button" onclick="closeModal()" class="flex-1 font-bold text-slate-500">CANCEL</button>
+                    <button type="submit" class="flex-2 bg-emerald-600 hover:bg-emerald-500 px-8 py-3 rounded-xl font-bold transition-all">SAVE DATA</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = "http://127.0.0.1:8000/pokemon";
+        const TYPES = ["fire", "water", "grass", "electric", "psychic", "normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "dragon", "ice", "steel", "fairy"];
+        let allPokemon = [];
+
+        // Initialize Selects
+        const fType = document.getElementById('filterType');
+        const t1Input = document.getElementById('pokemon_type_input');
+        const t2Input = document.getElementById('secondary_type_input');
+        TYPES.forEach(t => {
+            const opt = `<option value="${t}">${t.toUpperCase()}</option>`;
+            fType.innerHTML += opt;
+            t1Input.innerHTML += opt;
+            t2Input.innerHTML += opt;
+        });
+
+        async function fetchData() {
+            const search = document.getElementById('searchInput').value;
+            const type = document.getElementById('filterType').value;
+            const sort = document.getElementById('sortBy').value;
+
+            // สร้าง Query String ตามพารามิเตอร์ใน main.py และ crud.py
+            let url = `${API_URL}?limit=100&sort_by=${sort}&order=asc`;
+            if (search) url += `&search=${search}`;
+            if (type) url += `&pokemon_type=${type}`;
+
+            try {
+                const res = await fetch(url);
+                const data = await res.json();
+                allPokemon = data.pokemon;
+                render();
+            } catch (e) { alert("Connect Error"); }
+        }
+
+        function render() {
+            const list = document.getElementById('pokemon-list');
+            if (allPokemon.length === 0) {
+                list.innerHTML = '<div class="col-span-full text-center py-20 text-slate-500 italic">No Pokemon found matching your search.</div>';
+                return;
+            }
+            list.innerHTML = allPokemon.map(p => `
+                <div class="glass p-6 rounded-[2rem] hover:border-blue-500/50 transition-all group relative">
+                    <div class="flex justify-between items-start mb-6">
+                        <div class="w-14 h-14 bg-slate-800 rounded-2xl flex items-center justify-center text-2xl font-black text-blue-500 border border-slate-700">${p.name[0]}</div>
+                        <div class="flex gap-2">
+                            <button onclick="openModal('edit', ${p.id})" class="text-slate-500 hover:text-yellow-400 p-2"><i class="fas fa-edit"></i></button>
+                            <button onclick="deletePokemon(${p.id})" class="text-slate-500 hover:text-red-500 p-2"><i class="fas fa-trash"></i></button>
+                        </div>
+                    </div>
+                    <h3 class="text-2xl font-extrabold mb-1">${p.name}</h3>
+                    <div class="flex gap-2 mb-6">
+                        <span class="text-[9px] font-black px-2 py-1 rounded-md bg-blue-500/10 text-blue-400 uppercase border border-blue-500/20">${p.pokemon_type}</span>
+                        ${p.secondary_type ? `<span class="text-[9px] font-black px-2 py-1 rounded-md bg-slate-800 text-slate-500 uppercase border border-slate-700">${p.secondary_type}</span>` : ''}
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        ${renderMiniStat("HP", p.hp)} ${renderMiniStat("ATK", p.attack)}
+                        ${renderMiniStat("DEF", p.defense)} ${renderMiniStat("SPD", p.speed)}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderMiniStat(l, v) {
+            return `<div class="bg-slate-900/40 p-2 rounded-xl border border-white/5"><p class="text-[8px] text-slate-500 uppercase">${l}</p><p class="font-bold text-sm text-slate-300">${v}</p></div>`;
+        }
+
+        // --- CRUD LOGIC ---
+        document.getElementById('pokemonForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('editId').value;
+            const payload = {
+                name: document.getElementById('name').value,
+                pokemon_type: document.getElementById('pokemon_type_input').value,
+                secondary_type: document.getElementById('secondary_type_input').value || null,
+                hp: parseInt(document.getElementById('hp').value),
+                attack: parseInt(document.getElementById('attack').value),
+                defense: parseInt(document.getElementById('defense').value),
+                speed: parseInt(document.getElementById('speed').value)
+            };
+
+            const method = id ? 'PUT' : 'POST';
+            const url = id ? `${API_URL}/${id}` : API_URL;
+
+            const res = await fetch(url, {
+                method: method,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (res.ok) { closeModal(); fetchData(); }
+            else { const err = await res.json(); alert(err.detail); }
+        };
+
+        async function deletePokemon(id) {
+            if(confirm('Delete this pokemon?')) {
+                await fetch(`${API_URL}/${id}`, { method: 'DELETE' });
+                fetchData();
+            }
+        }
+
+        // --- MODAL CONTROL ---
+        function openModal(mode, id = null) {
+            document.getElementById('pokemonModal').classList.add('active');
+            document.getElementById('pokemonForm').reset();
+            document.getElementById('editId').value = id || '';
+            if(id) {
+                const p = allPokemon.find(item => item.id === id);
+                document.getElementById('name').value = p.name;
+                document.getElementById('pokemon_type_input').value = p.pokemon_type;
+                document.getElementById('secondary_type_input').value = p.secondary_type || '';
+                document.getElementById('hp').value = p.hp;
+                document.getElementById('attack').value = p.attack;
+                document.getElementById('defense').value = p.defense;
+                document.getElementById('speed').value = p.speed;
+            }
+        }
+        function closeModal() { document.getElementById('pokemonModal').classList.remove('active'); }
+
+        // Initial Load
+        fetchData();
+
+        // Search on Enter key
+        document.getElementById('searchInput').addEventListener('keypress', function (e) {
+            if (e.key === 'Enter') fetchData();
+        });
+    </script>
+</body>
+</html>
